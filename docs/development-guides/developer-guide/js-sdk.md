@@ -15,7 +15,7 @@ A TypeScript SDK for Meta Earth wallet management, Cosmos and ETH-derived accoun
 | **WASM Contract** | Store code, deploy contract, execute contract, query contract, query by creator/CodeID | 100% |
 | **EVM Contract** | Deploy bytecode, execute methods, query methods, inspect contract bytecode and balance | Implemented* |
 
-\* Testnet includes default EVM RPC settings. Mainnet EVM operations require explicit `evmRpcUrl` and `evmChainId` configuration.
+\* Testnet and mainnet both include default EVM RPC settings. See [EVM contract operations](#evm-contract-operations-sdkcontract) for endpoints and chain IDs.
 
 ---
 
@@ -93,20 +93,29 @@ main()
 
 #### `new MetaEarthSDK(options?)`
 
-Create SDK instance.
+Create an SDK instance with the default testnet settings.
 
 ```typescript
+import { MetaEarthSDK } from 'meta-earth-js-sdk'
+
 const sdk = new MetaEarthSDK({
   config: {
-    timeout?: number     // Request timeout (default: 60000ms)
-    debug?: boolean      // Enable debug logs (default: false)
-    network?: Network    // Network type ('testnet' / 'mainnet')
-    layer?: Layer        // Default layer ('hub' / 'rollup')
-    evmRpcUrl?: string   // Optional EVM JSON-RPC override
-    evmChainId?: number  // Expected EVM chain ID for RPC validation
-  }
+    network: 'testnet',
+    timeout: 60000,
+    debug: false,
+  },
 })
 ```
+
+#### Hub Endpoints
+
+The SDK selects the Hub endpoints from `config.network`.
+
+| Protocol | Testnet | Mainnet |
+| --- | --- | --- |
+| REST | `https://beta-hub-1317.explorer-testnet.me` | `https://hub-api.me-network.me` |
+| RPC | `https://beta-hub-26657.explorer-testnet.me` | `https://hub-rpc.me-network.me` |
+| gRPC | `https://beta-da-9090.explorer-testnet.me:9090` | `https://hub-grpc.me-network.me` |
 
 #### `sdk.initialize()`
 
@@ -229,14 +238,14 @@ const status = await sdk.wallet.getNetworkStatus('hub')
 
 #### `transfer(params)`
 
-Send transfer transaction (supports HUB and Rollup layers).
+Send a transfer transaction on the Hub.
 
 ```typescript
 const txHash = await sdk.transaction.transfer({
   fromAddress: 'me1...',
   toAddress: 'me1...',
   amount: [{ amount: '1000000', denom: 'umec' }],
-  layer: 'hub', // or 'rollup'
+  layer: 'hub',
 })
 ```
 
@@ -333,7 +342,7 @@ Network and unexpected protocol errors are thrown.
 
 ### Staking (`sdk.staking`)
 
-All staking APIs operate on the HUB layer. Omit `layer`; rollup staking is not supported.
+All staking APIs operate on the HUB layer.
 
 #### `stakeFlexible(params)`
 
@@ -654,14 +663,20 @@ console.log('Candy Info:', candy.data)
 
 ### EVM Contract Operations (`sdk.contract`)
 
-EVM contract operations use Ethers.js and an EVM JSON-RPC endpoint. The testnet defaults to `http://118.175.0.249:8545` with chain ID `400`. Override both values together when using another endpoint:
+EVM contract operations use Ethers.js. The SDK selects the JSON-RPC endpoint and expected chain ID from `config.network`.
+
+| Network | Default EVM JSON-RPC endpoint | Chain ID |
+| --- | --- | --- |
+| Testnet | `https://beta-hub-8545.explorer-testnet.me` | 400 |
+| Mainnet | `https://hub-json-rpc.me-network.me` | 2404 |
+
+Set `evmRpcUrl` to use another node on the selected network. The SDK checks the node against that network's chain ID. Set `evmChainId` if your endpoint serves a different chain.
 
 ```typescript
 const sdk = new MetaEarthSDK({
   config: {
     network: 'testnet',
     evmRpcUrl: 'https://your-evm-rpc.example.com',
-    evmChainId: 1234,
   },
 })
 
@@ -740,7 +755,7 @@ console.log({
 
 An address alone can only provide RPC-level information such as bytecode and native balance. Querying contract state or methods requires the contract ABI. For deployments and writes, gas is estimated automatically and a 20% margin is applied; `gasLimit`, EIP-1559 fee fields, `nonce`, and `confirmations` can be supplied explicitly when needed.
 
-Browser applications served over HTTPS must use an HTTPS EVM RPC endpoint; browsers block calls from an HTTPS page to the default HTTP testnet endpoint as mixed content.
+When overriding the EVM RPC endpoint in an HTTPS browser application, use an HTTPS URL to avoid mixed-content errors.
 
 ---
 
@@ -776,19 +791,22 @@ The project includes a complete React + TypeScript demo application showcasing a
 
 ### Run Demo
 
+Start in the repository root with pnpm installed.
+
 ```bash
+pnpm install
 cd examples/react-demo
 pnpm install
 pnpm run dev
 ```
 
-Visit http://localhost:5173
+Open [the local demo](http://localhost:3000).
 
 ### Demo Features
 
 - **Wallet Management Panel** - Create, import, address conversion
 - **Query Panel** - Balance query, transaction query, node info
-- **Transaction Panel** - HUB and Rollup layer transfers
+- **Transaction Panel** - Hub transfers
 - **Staking Panel** - Flexible staking plus fixed-term options, deposits, withdrawals, and queries
 - **Governance Panel** - Query proposals (V1)
 - **WASM Contract Panel** - Store code, instantiate contract, execute contract
@@ -859,16 +877,11 @@ console.log('Environment:', sdk.getEnvironment())
 
 ### Q: Which networks does the SDK support?
 
-**A**: Supports Meta Earth testnet (`testnet`) and mainnet (`mainnet`). Defaults to testnet. Testnet includes default EVM RPC settings; mainnet EVM operations require explicit `evmRpcUrl` and `evmChainId` overrides.
+**A**: The SDK supports `testnet` (default) and `mainnet`. Both include Hub and EVM endpoints.
 
 ### Q: What is a Layer?
 
-**A**: Meta Earth blockchain has two layers:
-
-- `hub`: HUB layer, main chain
-- `rollup`: Rollup layer, application chain
-
-Most operations execute on the HUB layer by default.
+**A**: SDK operations target the Hub.
 
 ### Q: How to get test tokens?
 
@@ -876,7 +889,7 @@ Most operations execute on the HUB layer by default.
 
 ### Q: Can I use this in production?
 
-**A**: Perform an application-specific security review and testnet validation before production use. Configure and verify the expected EVM RPC and chain ID explicitly for mainnet; the included EVM write workflow has not been validated through a live mainnet deployment.
+**A**: Perform an application-specific security review and testnet validation before production use. Verify the expected EVM endpoint and chain ID before signing on mainnet. Live mainnet deployment of the included EVM write workflow remains unverified.
 
 ### Q: What contract operations are supported?
 
